@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Accès</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<style>:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;padding:24px}</style></head><body>
+<p id="e" role="status">Ouverture…</p><p><a href="../">Accueil</a></p>
+<script>(async()=>{
+const N='c',K='mes-pages',e=document.getElementById('e'),verrou=()=>location.replace('../#'+N);
+const lire=()=>{for(const s of ['sessionStorage','localStorage'])try{const v=window[s].getItem(K);if(v)return v}catch{}};
+// Nouvel onglet : demander la clé aux onglets déjà ouverts.
+const voisin=()=>new Promise(ok=>{try{const c=new BroadcastChannel(K),fin=v=>{c.close();ok(v)};c.onmessage=m=>{if(m.data?.k)fin(m.data.k)};c.postMessage('cle?');setTimeout(()=>fin(),600)}catch{ok()}});
+let k=lire();
+if(!k){k=await voisin();if(k)try{sessionStorage.setItem(K,k)}catch{}}
+if(!k)return verrou();
+try{
+ const r=await fetch('page.bin',{cache:'no-cache'});if(!r.ok)throw Error('Page inaccessible ('+r.status+').');
+ const d=new Uint8Array(await r.arrayBuffer());
+ const cle=await crypto.subtle.importKey('raw',Uint8Array.from(atob(k),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt']);
+ const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:d.slice(20,32),additionalData:new TextEncoder().encode(N)},cle,d.slice(32));
+ let h=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ // Barre de retour, et partage de la clé avec les onglets ouverts depuis cette page.
+ const plus='<div style="background:#171313;font:16px/44px system-ui,sans-serif;padding:0 16px"><a href="../" style="color:#fff;display:inline-block">← Mes pages</a></div>'
+ +'<script>{const c=new BroadcastChannel("'+K+'");window.__pages=c;c.onmessage=e=>{if(e.data==="cle?"){let k;try{k=sessionStorage.getItem("'+K+'")||localStorage.getItem("'+K+'")}catch{}if(k)c.postMessage({k})}}}<\/script>';
+ h=h.replace(/<body[^>]*>/,m=>m+plus);
+ document.open();document.write(h);document.close();
+}catch(x){if(x.name==='OperationError')return verrou();e.textContent='Ouverture impossible. '+x.message+' Recharge la page.'}
+})()</script></body></html>
